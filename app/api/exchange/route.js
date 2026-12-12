@@ -5,13 +5,19 @@ import { database } from '../../../lib/db';
 export const runtime='nodejs';
 export const dynamic='force-dynamic';
 const COOKIE='pp_visitor';
+let presenceIndex;
+const printingCount=db=>db.collection('visitors').countDocuments({'received.readyAt':{$gt:new Date()},completed:{$ne:true}});
 const reply=(data,status=200)=>NextResponse.json(data,{status,headers:{'Cache-Control':'no-store'}});
 function visitor(req){const id=req.cookies.get(COOKIE)?.value;return /^[a-f0-9]{64}$/.test(id||'')?id:null;}
 function state(v){return {phase:v?.uploaded?'done':v?.completed?'upload':v?.received?'printing':'print',image:v?.received?.image||null};}
 export async function GET(req){
  try{const {db}=await database();let id=visitor(req);const fresh=!id;if(fresh)id=randomBytes(32).toString('hex');
- const v=await db.collection('visitors').findOne({_id:id});const waiting=await db.collection('photos').countDocuments({claimedBy:null,by:{$ne:id}});
- const res=reply({...state(v),waiting});if(fresh)res.cookies.set(COOKIE,id,{httpOnly:true,sameSite:'strict',secure:process.env.NODE_ENV==='production',path:'/',maxAge:60*60*24*365});return res;
+ const visitors=db.collection('visitors');
+ presenceIndex ??= visitors.createIndex({'received.readyAt':1}).catch(error=>{presenceIndex=undefined;throw error;});
+ await presenceIndex;
+ if(req.nextUrl.searchParams.has('activity'))return reply({printing:await printingCount(db)});
+ const [v,waiting,printing]=await Promise.all([visitors.findOne({_id:id}),db.collection('photos').countDocuments({claimedBy:null,by:{$ne:id}}),printingCount(db)]);
+ const res=reply({...state(v),waiting,printing});if(fresh)res.cookies.set(COOKIE,id,{httpOnly:true,sameSite:'strict',secure:process.env.NODE_ENV==='production',path:'/',maxAge:60*60*24*365});return res;
  }catch(e){console.error(e);return reply({error:'Exchange unavailable. Try again.'},503)}
 }
 export async function POST(req){
@@ -48,6 +54,6 @@ export async function POST(req){
    await visitors.updateOne({_id:id},{$set:{uploaded:true}},{session});result=state({...v,uploaded:true});
   }
  });}finally{await session.endSession()}
- return reply(result,result.status||200);
+ return reply({...result,printing:await printingCount(db)},result.status||200);
  }catch(e){console.error(e);return reply({error:'Exchange unavailable. Try again.'},503)}
 }

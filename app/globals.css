@@ -84,7 +84,9 @@ h1{font-size:15px;letter-spacing:.14em;text-transform:uppercase;font-weight:600;
 .print-button-label.is-visible{opacity:1;transform:translateY(0)}
 .print-button-label .button-spinner{flex-shrink:0}
 .action-bar{max-width:100%}
-.online-counter{display:flex;align-items:center;justify-content:center;gap:6px;min-height:16px;font:400 11px/16px system-ui,sans-serif;color:var(--muted);text-align:center}
+.online-counter{display:flex;align-items:center;justify-content:center;gap:6px;min-height:16px;font:400 11px/16px system-ui,sans-serif;color:var(--muted);text-align:center;opacity:0;transform:translateY(-3px);transition:opacity .5s ease,transform .5s ease}
+.online-counter.is-visible{opacity:1;transform:translateY(0)}
+@media(prefers-reduced-motion:reduce){.online-counter{transition:none;transform:none}}
 .online-dot{width:5px;height:5px;border-radius:50%;background:#67ad80;flex-shrink:0}
 .site-footer{margin-top:48px;padding:0 12px;text-align:center;font-size:13px;line-height:1.6}
 .site-footer p{margin:0 0 3px;color:var(--muted)}

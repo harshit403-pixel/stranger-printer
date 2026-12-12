@@ -1,5 +1,25 @@
 # Stranger Printer — Supabase migration
-Next.js UI unchanged. API uses Supabase HTTPS RPC rather than MongoDB sockets. PostgreSQL row locks protect visitor state and SKIP LOCKED protects photo claims. New visitor GET does not query the database; unused waiting count removed. MongoDB dependency retained only for migration.
+API uses Supabase HTTPS RPC. Every visitor GET reads the database setting. Visitor row locks serialize assignments; upload-first mode also uses SKIP LOCKED for exclusive photo claims. Print-only mode reuses photos without altering claim history. MongoDB dependency is retained only for the old migration tool.
+
+## Existing production: reversible print-only mode
+
+Run `supabase/migrations/20261213_reversible_print_only.sql` in the Supabase SQL Editor, then deploy the app. This migration expects the existing `visitors.received_photo_id` column referencing `photos.id`. It creates only the new settings table and replaces the exchange function; it does not drop/recreate photos or visitors, copy images into visitors, or rewrite session/claim history. It runs in a transaction and can be rerun without resetting the chosen mode. Do not run the MongoDB import script for this update.
+
+The initial mode is print-only. Change it without a frontend deployment:
+
+```sql
+-- Enable uploads and require an upload before assigning a new picture:
+update public.exchange_settings set uploads_enabled = true where id = true;
+
+-- Pause uploads and allow direct printing from the entire collection:
+update public.exchange_settings set uploads_enabled = false where id = true;
+```
+
+One assignment is retained per visitor cookie session. Existing assigned/completed sessions are grandfathered across switches, so changing mode never grants a second print or hides a previously assigned picture. In upload-first mode new assignments use unclaimed photos from other visitors; print-only assignments use all photos and preserve old claims. Both modes return the image by looking up the assigned photo ID.
+
+Reload an open page after switching modes to refresh its controls. The RPC enforces the current mode even for stale pages. Browser code calls only `/api/exchange`; `SUPABASE_SERVICE_ROLE_KEY` stays in server environment variables and must never use a `NEXT_PUBLIC_` prefix. Anonymous/authenticated database roles cannot access the settings or execute the exchange function.
+
+Run `node --test tests/exchange.test.mjs` for isolated PostgreSQL migration/function tests. These cover both modes, idempotent requests, mode switches, historical data, permissions and migration reruns. PGlite runs in one backend, so it does not simulate competing PostgreSQL connections; concurrency safety relies on the unique visitor ID plus `SELECT ... FOR UPDATE` within the RPC transaction. Run a multi-connection concurrency smoke test on a staging Supabase database before production rollout.
 
 ## Setup / cutover
 1. Create a Supabase project. Run `supabase/schema.sql` in its SQL editor.

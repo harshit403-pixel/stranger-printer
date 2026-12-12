@@ -84,6 +84,13 @@ h1{font-size:15px;letter-spacing:.14em;text-transform:uppercase;font-weight:600;
 .print-button-label.is-visible{opacity:1;transform:translateY(0)}
 .print-button-label .button-spinner{flex-shrink:0}
 .action-bar{max-width:100%}
+.sponsors{display:flex;flex-direction:column;align-items:center;gap:9px;margin:20px 0 4px}
+.sponsors-title{font-size:10px;letter-spacing:.13em;text-transform:uppercase;color:var(--muted)}
+.sponsor-slot{display:flex;flex-direction:column;align-items:center;gap:6px;text-decoration:none;color:var(--muted);font-size:11px}
+.sponsor-plus{display:grid;place-items:center;width:42px;height:42px;border:1px dashed var(--muted);border-radius:10px;font-size:24px;font-weight:300;line-height:1;transition:color .2s,border-color .2s}
+.sponsor-slot:hover{color:var(--ink)}
+.sponsor-slot:hover .sponsor-plus{border-color:var(--ink)}
+.sponsor-slot:focus-visible{outline:2px solid var(--ink);outline-offset:5px;border-radius:10px}
 .exchange-instruction{margin:14px 0 0;max-width:340px;padding:0 8px;text-align:center;font-size:13px;line-height:1.5;color:var(--muted)}
 .online-counter{display:flex;align-items:center;justify-content:center;gap:6px;min-height:16px;font:400 11px/16px system-ui,sans-serif;color:var(--muted);text-align:center;opacity:0;transform:translateY(-3px);transition:opacity .5s ease,transform .5s ease}
 .online-counter.is-visible{opacity:1;transform:translateY(0)}

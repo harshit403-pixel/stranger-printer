@@ -84,6 +84,7 @@ h1{font-size:15px;letter-spacing:.14em;text-transform:uppercase;font-weight:600;
 .print-button-label.is-visible{opacity:1;transform:translateY(0)}
 .print-button-label .button-spinner{flex-shrink:0}
 .action-bar{max-width:100%}
+.exchange-instruction{margin:14px 0 0;max-width:340px;padding:0 8px;text-align:center;font-size:13px;line-height:1.5;color:var(--muted)}
 .online-counter{display:flex;align-items:center;justify-content:center;gap:6px;min-height:16px;font:400 11px/16px system-ui,sans-serif;color:var(--muted);text-align:center;opacity:0;transform:translateY(-3px);transition:opacity .5s ease,transform .5s ease}
 .online-counter.is-visible{opacity:1;transform:translateY(0)}
 @media(prefers-reduced-motion:reduce){.online-counter{transition:none;transform:none}}

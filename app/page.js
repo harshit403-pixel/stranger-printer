@@ -1,8 +1,34 @@
 'use client';
+import { api } from '../lib/exchange-client.mjs';
 import { useEffect, useRef, useState } from 'react';
 const LEAD = 150, RATE = 90;
+const COIN_ADDRESS = '5By9EQgNte1A5LHUZMHU6pbL1qavMArzFgYqXLjTpump';
+function CoinCard() {
+  const [copyStatus, setCopyStatus] = useState('');
+  const address = useRef(null);
+  async function copyAddress() {
+    try {
+      await navigator.clipboard.writeText(COIN_ADDRESS);
+      setCopyStatus('Copied!');
+    } catch {
+      address.current?.focus();
+      address.current?.select();
+      setCopyStatus('Select and copy the address.');
+    }
+  }
+  return <section className="coin-card" aria-label="$PRINTER — Stranger Printer Coin">
+    <div className="coin-header">
+      <div className="coin-identity"><img src="/icon.png" width="40" height="40" alt="" /><div><h2><a href="https://x.com/search?q=%24PRINTER+OR+solana%3A5By9EQgNte1A5LHUZMHU6pbL1qavMArzFgYqXLjTpump&src=smarttag_click" target="_blank" rel="noopener noreferrer">$PRINTER</a></h2><p>Stranger Printer Coin</p></div></div>
+      <a className="coin-link" href={`https://pump.fun/coin/${COIN_ADDRESS}`} target="_blank" rel="noopener noreferrer">View on pump.fun</a>
+    </div>
+    <div className="coin-address-row">
+      <input ref={address} className="coin-address" aria-label="Coin contract address" value={COIN_ADDRESS} readOnly onFocus={e => e.target.select()} />
+      <button className="coin-copy" type="button" onClick={copyAddress} aria-label="Copy coin contract address"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2" /><path d="M16 8V4H4v12h4" /></svg>{copyStatus === 'Copied!' ? 'Copied!' : 'Copy'}</button>
+    </div>
+    <span className="sr-only" role="status">{copyStatus}</span>
+  </section>;
+}
 function NoteArrow() { return <svg className="note-arrow" viewBox="0 0 120 90" fill="none" aria-hidden="true"><path className="arrow-to-print" d="M8 78C13 54 19 31 40 27C60 23 84 24 110 23M96 10Q108 15 110 23L91 36" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /><path className="arrow-from-leave" d="M6 24C34 21 75 20 91 32C101 40 104 55 105 72M91 62L105 72Q115 58 115 43" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>; }
-async function api(action, image) { const res = await fetch('/api/exchange', action ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, image }) } : { cache: 'no-store' }); const data = await res.json(); if (!res.ok) { const error = new Error(data.error || 'Something went wrong.'); error.data = data; throw error; } return data; }
 function loadImage(src) { return new Promise((resolve, reject) => { const img = new Image(); img.onload = () => resolve(img); img.onerror = () => reject(new Error('That picture could not be read.')); img.src = src; }); }
 export default function Page() {
   const [phase, setPhase] = useState('loading'), [busy, setBusy] = useState(false), [msg, setMsg] = useState(''), [waiting, setWaiting] = useState(null), [uploadsEnabled, setUploadsEnabled] = useState(false);
@@ -38,7 +64,7 @@ export default function Page() {
     });
   }
   const printLoading = phase === 'loading' || (busy && ['print', 'error'].includes(phase));
-  return <><section className="sponsors" aria-label="Sponsors"><span className="sponsors-title">Sponsors</span><a className="sponsor-slot" href="https://x.com/hrstwt" target="_blank" rel="noopener noreferrer" aria-label="Become a sponsor — DM @hrstwt on X"><span className="sponsor-plus" aria-hidden="true">+</span><span>DM on X</span></a></section><p className="exchange-instruction">{uploadsEnabled ? 'Drop a picture first to see a stranger’s picture.' : 'Print a random picture left by a stranger.'}</p><div className="action-bar"><div className="print-note">A stranger’s picture<br />is waiting for you<NoteArrow /></div><button id="recv" type="button" aria-busy={printLoading} aria-live="polite" disabled={busy || !['print', 'printing', 'error'].includes(phase)} onClick={() => run(async () => { await restore(phase === 'error' ? await api() : await api('print')); })}><span className="print-button-labels"><span className={`print-button-label ${printLoading ? 'is-visible' : ''}`} aria-hidden={!printLoading}><span className="button-spinner" aria-hidden="true" /><span>Picture is getting ready…</span></span><span className={`print-button-label ${!printLoading ? 'is-visible' : ''}`} aria-hidden={printLoading}>{phase === 'error' ? 'Reconnect' : phase === 'printing' ? 'Printing…' : 'Print picture'}</span></span></button><div className="leave-wrap"><span className="leave-note" id="uploads-paused">{uploadsEnabled ? <>Leave a picture first<br />for the next stranger</> : <>6,000+ pictures received<br />Uploads paused for now</>}<NoteArrow /></span><button id="pick" type="button" className={uploadsEnabled && phase === 'upload' ? 'hot' : ''} disabled={!uploadsEnabled || busy || phase !== 'upload'} onClick={() => file.current.click()} aria-describedby="uploads-paused">{busy && phase === 'upload' ? 'Leaving picture…' : 'Leave a picture'}</button></div></div><input ref={file} type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/bmp,image/avif" hidden onChange={upload} /><div id="msg" className="sr-only" role="status">{msg}</div>
+  return <><CoinCard /><p className="exchange-instruction">{uploadsEnabled ? 'Drop a picture first to see a stranger’s picture.' : 'Print a random picture left by a stranger.'}</p><div className="action-bar"><div className="print-note">A stranger’s picture<br />is waiting for you<NoteArrow /></div><button id="recv" type="button" aria-busy={printLoading} aria-live="polite" disabled={busy || !['print', 'printing', 'error'].includes(phase)} onClick={() => run(async () => { await restore(phase === 'error' ? await api() : await api('print')); })}><span className="print-button-labels"><span className={`print-button-label ${printLoading ? 'is-visible' : ''}`} aria-hidden={!printLoading}><span className="button-spinner" aria-hidden="true" /><span>Picture is getting ready…</span></span><span className={`print-button-label ${!printLoading ? 'is-visible' : ''}`} aria-hidden={printLoading}>{phase === 'error' ? 'Reconnect' : phase === 'printing' ? 'Printing…' : 'Print picture'}</span></span></button><div className="leave-wrap"><span className="leave-note" id="uploads-paused">{uploadsEnabled ? <>Leave a picture first<br />for the next stranger</> : <>10000+ pictures<br />Uploads paused for now</>}<NoteArrow /></span><button id="pick" type="button" className={uploadsEnabled && phase === 'upload' ? 'hot' : ''} disabled={!uploadsEnabled || busy || phase !== 'upload'} onClick={() => file.current.click()} aria-describedby="uploads-paused">{busy && phase === 'upload' ? 'Leaving picture…' : 'Leave a picture'}</button></div></div><input ref={file} type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/bmp,image/avif" hidden onChange={upload} /><div id="msg" className="sr-only" role="status">{msg}</div>
     <div className="stage"><div className="printer" ref={printer}>
       <div className="shell"></div>
       <div className="roll"></div>

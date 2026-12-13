@@ -5,12 +5,17 @@ import sharp from 'sharp';
 import { exchange } from '../../../lib/db.mjs';
 export const runtime='nodejs';
 export const dynamic='force-dynamic';
-const COOKIE='pp_visitor';
+const COOKIE='pp_visitor_'+Buffer.from(process.env.NEXT_PUBLIC_EXCHANGE_NAMESPACE || 'fresh-v2').toString('hex');
 const reply=(data,status=200)=>NextResponse.json(data,{status,headers:{'Cache-Control':'no-store'}});
 function visitor(req){const id=req.cookies.get(COOKIE)?.value;return /^[a-f0-9]{64}$/.test(id||'')?id:null;}
+// Every client uses the deadline-enforcing RPC, including stale tabs.
+function cacheOptions(req) {
+  const key = req.headers.get('x-printer-cache-key');
+  return { cachedKey: /^[a-f0-9]{32}$/.test(key || '') ? key : null };
+}
 export async function GET(req){
  try{let id=visitor(req);const fresh=!id;if(fresh)id=randomBytes(32).toString('hex');
- const res=reply(await exchange(id,'get'));if(fresh)res.cookies.set(COOKIE,id,{httpOnly:true,sameSite:'strict',secure:process.env.NODE_ENV==='production',path:'/',maxAge:60*60*24*365});return res;
+ const res=reply(await exchange(id,'get',null,null,cacheOptions(req)));if(fresh)res.cookies.set(COOKIE,id,{httpOnly:true,sameSite:'strict',secure:process.env.NODE_ENV==='production',path:'/',maxAge:60*60*24*365});return res;
  }catch(e){console.error(e);return reply({error:'Exchange unavailable. Try again.'},503)}
 }
 export async function POST(req){
@@ -31,6 +36,6 @@ export async function POST(req){
   }catch{return reply({error:'Unreadable picture.'},400)}
  }
  // The RPC checks the setting inside its transaction, including stale browser tabs.
- try{const result=await exchange(id,action,image,duration);return reply(result,result.status||200);
+ try{const result=await exchange(id,action,image,duration,cacheOptions(req));return reply(result,result.status||200);
  }catch(e){console.error(e);return reply({error:'Exchange unavailable. Try again.'},503)}
 }

@@ -1,10 +1,14 @@
--- Fresh installations only. Existing production: use migrations/20261213_reversible_print_only.sql.
+-- Fresh database only; no previous project data is migrated.
+-- Reopen: update public.exchange_settings set uploads_enabled=true,
+-- uploads_until=clock_timestamp()+interval '30 minutes' where id=true;
 create table if not exists public.photos (
  id text primary key, "by" text not null, image text not null,
  claimed_by text, created_at timestamptz not null default now(), claimed_at timestamptz,
+ random_key double precision not null default random(),
  duration_ms integer not null check (duration_ms > 0)
 );
-create index if not exists photos_waiting_idx on public.photos(id) where claimed_by is null;
+create index if not exists photos_random_idx on public.photos(random_key);
+create index if not exists photos_waiting_random_idx on public.photos(random_key) where claimed_by is null;
 create table if not exists public.visitors (
  id text primary key, created_at timestamptz not null default now(),
  received_photo_id text references public.photos(id), ready_at timestamptz,
@@ -19,24 +23,16 @@ begin;
 -- One global switch. Rerunning this migration preserves the chosen setting.
 create table if not exists public.exchange_settings (
  id boolean primary key default true check (id),
- uploads_enabled boolean not null default false
+ uploads_enabled boolean not null default true,
+ uploads_until timestamptz
 );
-insert into public.exchange_settings(id, uploads_enabled) values(true, false)
+insert into public.exchange_settings(id, uploads_enabled, uploads_until) values(true, true, clock_timestamp()+interval '30 minutes')
 on conflict (id) do nothing;
 alter table public.exchange_settings enable row level security;
 revoke all on public.exchange_settings from public, anon, authenticated;
 grant select, update on public.exchange_settings to service_role;
 
--- Production already uses a photo reference. Do not add image payloads to visitors.
-do $$
-begin
- if not exists (select 1 from information_schema.columns
-   where table_schema='public' and table_name='visitors' and column_name='received_photo_id') then
-   raise exception 'Expected visitors.received_photo_id; no visitor data was changed';
- end if;
-end $$;
-
-create or replace function public.exchange(p_id text, p_action text, p_image text default null, p_duration integer default null)
+create or replace function public.exchange_v2(p_id text, p_action text, p_image text default null, p_duration integer default null, p_cached_key text default null)
 returns jsonb language plpgsql security invoker set search_path = public as $$
 declare
  v public.visitors%rowtype;
@@ -44,6 +40,9 @@ declare
  enabled boolean;
  result_image text;
  result_phase text;
+ result_key text;
+ pivot double precision := random();
+ deadline timestamptz;
 begin
  if p_id is null or p_id !~ '^[a-f0-9]{64}$' then
    return jsonb_build_object('error','Invalid visitor.','status',400);
@@ -53,9 +52,10 @@ begin
  end if;
 
  -- Lock the setting for this transaction so a toggle cannot split an operation.
- select uploads_enabled into enabled from public.exchange_settings where id=true for share;
+ select uploads_enabled, uploads_until into enabled, deadline from public.exchange_settings where id=true for share;
  if not found then raise exception 'Exchange settings missing'; end if;
 
+ enabled := enabled and deadline is not null and deadline > clock_timestamp();
  if p_action='get' then
    select * into v from public.visitors where id=p_id;
  else
@@ -63,17 +63,27 @@ begin
    -- Serializes print/upload/complete for this visitor, including first requests.
    select * into v from public.visitors where id=p_id for update;
 
+   -- Recheck the deadline after waiting for the visitor lock.
+   enabled := enabled and deadline is not null and deadline > clock_timestamp();
    if p_action='print' and v.received_photo_id is null then
      if enabled and not v.uploaded then
        return jsonb_build_object('error','Leave a picture first.','status',403,'uploads_enabled',enabled,'phase','upload');
      end if;
      if enabled then
        select * into picked from public.photos
-       where claimed_by is null and "by" <> p_id
-       order by random() limit 1 for update skip locked;
+       where claimed_by is null and "by" <> p_id and random_key >= pivot
+       order by random_key limit 1 for update skip locked;
+       if picked.id is null then
+         select * into picked from public.photos
+         where claimed_by is null and "by" <> p_id and random_key < pivot
+         order by random_key limit 1 for update skip locked;
+       end if;
      else
        -- Print-only mode reuses ALL photos without changing historical claims.
-       select * into picked from public.photos order by random() limit 1;
+       select * into picked from public.photos where random_key >= pivot order by random_key limit 1;
+       if picked.id is null then
+         select * into picked from public.photos where random_key < pivot order by random_key limit 1;
+       end if;
      end if;
      if picked.id is null then
        return jsonb_build_object('error','No pictures waiting right now. Check back soon.','status',409,'uploads_enabled',enabled,'phase','print');
@@ -96,9 +106,9 @@ begin
 
    elsif p_action='upload' then
      if not enabled then
-       return jsonb_build_object('error','Leaving pictures is paused for now.','status',403,'uploads_enabled',false);
+       return jsonb_build_object('error','Leaving pictures is paused for now.','status',403,'uploads_enabled',false,'phase',case when v.completed then 'done' when v.received_photo_id is not null then 'printing' else 'print' end);
      end if;
-     if not v.uploaded then
+     if not v.uploaded and v.received_photo_id is null then
        if p_image is null or length(p_image)>350000
           or p_image !~ '^data:image/jpeg;base64,[A-Za-z0-9+/=]+$'
           or p_duration is null or p_duration<=0 then
@@ -116,10 +126,14 @@ begin
    when enabled and not coalesce(v.uploaded,false) then 'upload'
    else 'print' end;
  if v.received_photo_id is not null then
-   select image into result_image from public.photos where id=v.received_photo_id;
+   result_key := md5(p_id || ':' || v.received_photo_id);
+   if p_action <> 'complete' and p_cached_key is distinct from result_key then
+     select image into result_image from public.photos where id=v.received_photo_id;
+   end if;
  end if;
- return jsonb_build_object('phase',result_phase,'image',result_image,'uploads_enabled',enabled);
+ return jsonb_build_object('phase',result_phase,'image',result_image,'uploads_enabled',enabled,
+   'cache_key',result_key,'image_unchanged',coalesce(result_key is not null and p_cached_key=result_key,false));
 end; $$;
-revoke all on function public.exchange(text,text,text,integer) from public, anon, authenticated;
-grant execute on function public.exchange(text,text,text,integer) to service_role;
+revoke all on function public.exchange_v2(text,text,text,integer,text) from public, anon, authenticated;
+grant execute on function public.exchange_v2(text,text,text,integer,text) to service_role;
 commit;

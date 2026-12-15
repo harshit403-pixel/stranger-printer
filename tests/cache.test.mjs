@@ -1,64 +1,53 @@
-import { test } from 'node:test';
+﻿import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { api } from '../lib/exchange-client.mjs';
-import { exchange } from '../lib/db.mjs';
+import { exchangeMoment } from '../lib/db.mjs';
 
-test('session cache restoration, key validation, unavailable storage and expiration', async () => {
- const originalFetch = globalThis.fetch;
- const originalStorage = globalThis.sessionStorage;
- const entries = new Map();
- const key = 'a'.repeat(32), image = 'data:image/jpeg;base64,YQ==';
- const slot = 'printer.assignment.v2.' + (process.env.NEXT_PUBLIC_EXCHANGE_NAMESPACE || 'fresh-v2');
- globalThis.sessionStorage = { getItem: k => entries.get(k), setItem: (k,v) => entries.set(k,v), removeItem: k => entries.delete(k) };
- const respond = data => ({ ok:true, json:async()=>data });
+const publicId='11111111-1111-4111-8111-111111111111';
+const imageUrl='/api/images/'+publicId;
+const key='a'.repeat(32);
+const namespace=process.env.NEXT_PUBLIC_EXCHANGE_NAMESPACE||'fresh-v2';
+const slot='printer.assignment.v3.'+namespace+'.moment';
+const metadata={phase:'done',cache_key:key,public_image_id:publicId,image_url:imageUrl};
+
+test('URL cache restores through authoritative metadata, rejects stale bytes and handles disabled storage',async()=>{
+ const oldFetch=globalThis.fetch,oldStorage=globalThis.sessionStorage;
+ const entries=new Map([['printer.assignment.v2.'+namespace+'.moment',JSON.stringify({key,image:'data:image/jpeg;base64,YQ=='})]]);
+ globalThis.sessionStorage={getItem:k=>entries.get(k),setItem:(k,v)=>entries.set(k,v),removeItem:k=>entries.delete(k)};
+ let requests=0;
  try {
-  entries.set('printer.assignment.v1',JSON.stringify({key,image}));
-  globalThis.fetch = async (_,options) => {
-   assert.equal(options.headers['x-printer-cache-key'],undefined);
-   return respond({phase:'printing',cache_key:key,image});
+  globalThis.fetch=async(url,options)=>{
+   requests++;assert.equal(url,'/api/exchange?pool=moment');assert.equal(options.cache,'no-store');
+   assert.equal(options.headers['x-printer-cache-key'],requests===1?undefined:key);
+   if(options.method==='POST')assert.deepEqual(JSON.parse(options.body),{action:'complete'});
+   return {ok:true,json:async()=>({...metadata,image:'data:image/jpeg;base64,NEVER_RESTORE'})};
   };
-  await api();
-  assert.ok(entries.has(slot));
-  globalThis.fetch = async (_,options) => {
-   assert.equal(options.headers['x-printer-cache-key'],key);
-   return respond({phase:'done',cache_key:key,image_unchanged:true,image:null});
-  };
-  assert.equal((await api()).image,image);
-  assert.equal((await api('complete')).image,image);
-  let calls=0;
-  globalThis.fetch = async (_,options) => {
-   if (++calls===1) return respond({phase:'done',cache_key:'b'.repeat(32),image_unchanged:true});
-   assert.equal(options.headers['x-printer-cache-key'],undefined);
-   return respond({phase:'done',cache_key:'b'.repeat(32),image});
-  };
-  assert.equal((await api()).image,image);
-  assert.equal(calls,2);
-  globalThis.fetch = async () => ({ok:false,json:async()=>({status:403,phase:'print',uploads_enabled:false,error:'Leaving pictures is paused for now.'})});
-  await assert.rejects(api('upload',image),e=>e.data.phase==='print' && !e.data.uploads_enabled);
-  globalThis.fetch = async () => respond({phase:'print',uploads_enabled:false});
-  await api();
-  assert.equal(entries.has(slot),false);
-  globalThis.sessionStorage = {getItem(){throw Error('disabled');},setItem(){throw Error('disabled');}};
-  globalThis.fetch = async () => respond({phase:'done',cache_key:key,image});
-  assert.equal((await api()).image,image);
- } finally { globalThis.fetch=originalFetch; globalThis.sessionStorage=originalStorage; }
+  assert.equal((await api()).image_url,imageUrl);
+  assert.equal(entries.has('printer.assignment.v2.'+namespace+'.moment'),false);
+  assert.equal((await api('complete')).image,undefined);
+  assert.equal(requests,2);assert.equal(entries.get(slot).includes('base64'),false);
+  // A cached URL cannot override moderation/missing assignment in the server response.
+  globalThis.fetch=async()=>({ok:true,json:async()=>({phase:'done',cache_key:key,public_image_id:null,image_url:null})});
+  assert.equal((await api()).image_url,null);assert.equal(entries.has(slot),false);
+  entries.set(slot,'{malformed');
+  globalThis.fetch=async(_,options)=>{assert.equal(options.headers['x-printer-cache-key'],undefined);return {ok:true,json:async()=>({...metadata})};};
+  assert.equal((await api()).image_url,imageUrl);
+  globalThis.sessionStorage={getItem(){throw Error('disabled');},removeItem(){throw Error('disabled');},setItem(){throw Error('disabled');}};
+  assert.equal((await api()).image_url,imageUrl);
+  globalThis.fetch=async()=>({ok:true,json:async()=>({...metadata,image_url:'https://other.invalid/private'})});
+  assert.equal((await api()).image_url,null);
+ }finally{globalThis.fetch=oldFetch;globalThis.sessionStorage=oldStorage;}
 });
 
-test('all callers use exchange_v2 with all five arguments', async () => {
- const originalFetch=globalThis.fetch;
- const url=process.env.SUPABASE_URL, secret=process.env.SUPABASE_SERVICE_ROLE_KEY;
- process.env.SUPABASE_URL='https://example.invalid';
- process.env.SUPABASE_SERVICE_ROLE_KEY='test-only';
+test('exchange RPC arguments preserve session and capture semantics',async()=>{
+ const oldFetch=globalThis.fetch,url=process.env.SUPABASE_URL,secret=process.env.SUPABASE_SERVICE_ROLE_KEY;
+ process.env.SUPABASE_URL='https://example.invalid';process.env.SUPABASE_SERVICE_ROLE_KEY='test-only';
  try {
-  globalThis.fetch=async (path,options)=>{
-   assert.equal(path,'https://example.invalid/rest/v1/rpc/exchange_v2');
+  globalThis.fetch=async(path,options)=>{
+   assert.equal(path,'https://example.invalid/rest/v1/rpc/exchange_moment');
    assert.deepEqual(JSON.parse(options.body),{p_id:'a'.repeat(64),p_action:'get',p_image:null,p_duration:null,p_cached_key:null});
-   return new Response(JSON.stringify({phase:'print',uploads_enabled:false}));
+   return new Response(JSON.stringify({phase:'print'}));
   };
-  assert.equal((await exchange('a'.repeat(64),'get')).phase,'print');
- } finally {
-  globalThis.fetch=originalFetch;
-  if(url===undefined) delete process.env.SUPABASE_URL; else process.env.SUPABASE_URL=url;
-  if(secret===undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY; else process.env.SUPABASE_SERVICE_ROLE_KEY=secret;
- }
+  assert.equal((await exchangeMoment('a'.repeat(64),'get')).phase,'print');
+ }finally{globalThis.fetch=oldFetch;if(url===undefined)delete process.env.SUPABASE_URL;else process.env.SUPABASE_URL=url;if(secret===undefined)delete process.env.SUPABASE_SERVICE_ROLE_KEY;else process.env.SUPABASE_SERVICE_ROLE_KEY=secret;}
 });

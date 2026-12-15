@@ -159,3 +159,47 @@ button:disabled{opacity:.45;cursor:default}
  .leave-note,.print-note{font-size:19px}
  #recv,#pick{font-size:12px;padding-inline:7px}
 }
+
+/* Right Now additions; the existing printer and gallery controls stay intact. */
+.leave-controls{display:flex;align-items:center;gap:8px}
+.leave-controls .moment-button{display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;gap:7px;min-width:112px;height:42px;padding:0 16px;background:transparent;color:var(--ink);border:1.5px solid var(--ink)}
+@media(max-width:850px){.leave-controls{grid-column:2;grid-row:1;min-width:0;justify-content:center}.leave-controls .moment-button{width:100%;min-width:0;height:52px}}
+.moment-button,.camera-actions button{appearance:none;padding:10px 16px;border:1px solid var(--muted);border-radius:999px;background:var(--bg2);color:var(--ink);font:600 12px/1.4 system-ui,sans-serif;cursor:pointer}
+.moment-button:focus-visible,.camera-actions button:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+.moment-status{width:100%;max-width:360px;margin:0 0 20px;text-align:center;font-size:12px;line-height:1.5;color:var(--muted)}
+.moment-status:empty{display:none}
+.camera-modal{width:calc(100% - 24px);max-width:440px;max-height:calc(100dvh - 32px);overflow:auto;padding:0;border:1px solid var(--muted);border-radius:20px;background:var(--bg);color:var(--ink);box-shadow:0 16px 60px #0005}
+.camera-modal::backdrop{background:#0009}
+.camera-content{padding:22px}
+.right-now-label{display:block;font:600 10px/1.4 system-ui,sans-serif;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+.camera-content h2{margin:6px 0 8px;font:500 32px/1.1 'Caveat',cursive}
+.camera-content p{font-size:13px;line-height:1.5;color:var(--muted)}
+.camera-preview{display:grid;place-items:center;min-height:180px;overflow:hidden;border-radius:10px;background:var(--bg2);border:1px solid var(--muted)}
+.camera-preview video,.camera-preview img{display:block;width:100%;max-height:45dvh;object-fit:contain}
+.camera-preview video[hidden]{display:none}
+.camera-status{min-height:40px}
+.camera-actions{display:flex;justify-content:center;flex-wrap:wrap;gap:8px}
+.camera-actions button:disabled,.moment-button:disabled{cursor:default}
+.moment-note{position:absolute;left:calc(100% + 20px);top:280px;width:180px;transform:rotate(-3deg);text-align:center}
+.moment-note p{margin:6px 0;font:500 23px/1.15 'Caveat','Segoe Print',cursive;color:var(--ink)}
+@media(max-width:850px){.moment-note{position:relative;left:auto;top:auto;width:230px;margin:18px auto 0;transform:rotate(-2deg)}}
+@media(max-width:380px){.camera-content{padding:16px}.camera-actions button{padding:10px 12px}}
+@media(max-width:600px){.leave-note,.print-note,.moment-note p{font-size:18px}}
+@media(max-width:360px){.leave-note,.print-note,.moment-note p{font-size:16px}}
+
+/* Small paper additions to the original printer, typography and palette. */
+.moment-voting{text-align:center;width:250px;margin:10px auto 0}
+.vote-buttons{display:flex;justify-content:center;gap:8px}
+.vote-buttons button,.featured-moment button,.moment-voting p button{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--muted);border-radius:999px;padding:8px 12px;background:transparent;color:var(--ink);font:500 12px/1.3 system-ui;cursor:pointer}
+.vote-buttons button[aria-pressed="true"]{background:var(--btn);color:var(--btnink);border-color:var(--btn)}
+.vote-buttons button:focus-visible,.featured-moment button:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+.moment-voting p{font-size:11px;line-height:1.5;color:var(--muted)}
+.featured-moment{width:100%;max-width:320px;text-align:center;margin-top:48px}
+.featured-moment h2{font:500 28px/1.2 'Caveat','Segoe Print',cursive;margin:0 0 22px}
+.featured-print{margin:0 auto 22px;padding:12px 12px 18px;width:244px;background:var(--paper);color:#333;box-shadow:3px 5px 14px #0002;transform:rotate(-2deg)}
+.featured-print img{display:block;width:220px;max-height:330px;object-fit:contain;background:#eee}
+.featured-print figcaption{padding-top:12px;font-size:11px}
+.featured-print figcaption p{font:500 20px/1.1 'Caveat','Segoe Print',cursive;margin:7px 0 0}
+.first-reveal{padding:28px 20px;border:1px dashed var(--muted);font:500 23px/1.25 'Caveat',cursive}
+.reveal-countdown{margin:24px 0 0;font-size:12px;color:var(--muted)}
+.reveal-countdown time{display:block;margin-top:8px;font:600 clamp(36px,10vw,48px)/1.15 ui-monospace,SFMono-Regular,Consolas,monospace;font-variant-numeric:tabular-nums;letter-spacing:.03em;color:var(--ink)}

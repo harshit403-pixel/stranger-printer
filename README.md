@@ -1,32 +1,36 @@
-# Stranger Printer — Supabase migration
-API uses Supabase HTTPS RPC. Every visitor GET reads the database setting. Visitor row locks serialize assignments; upload-first mode also uses SKIP LOCKED for exclusive photo claims. Print-only mode reuses photos without altering claim history. MongoDB dependency is retained only for the old migration tool.
+> Image delivery update: [shared CDN caching, migration and deployment runbook](supabase/SHARED_IMAGE_DELIVERY.md) supersedes the image caching/egress instructions below.
 
-## Existing production: reversible print-only mode
+﻿# Stranger Printer 2.0
 
-Run `supabase/migrations/20261213_reversible_print_only.sql` in the Supabase SQL Editor, then deploy the app. This migration expects the existing `visitors.received_photo_id` column referencing `photos.id`. It creates only the new settings table and replaces the exchange function; it does not drop/recreate photos or visitors, copy images into visitors, or rewrite session/claim history. It runs in a transaction and can be rerun without resetting the chosen mode. Do not run the MongoDB import script for this update.
+A retro camera-only photo printer with anonymous voting and a new world's favourite moment every twelve hours. Built with the existing Next.js, Supabase HTTPS RPC and Vercel stack.
 
-The initial mode is print-only. Change it without a frontend deployment:
+Visitors can capture once and print once per secure cookie session, in either order. Printing stays available while captures are paused. Optional Like/Dislike votes belong to global rounds at 00:00 and 12:00 UTC. Only finalized winner likes are public; live counts, dislikes and rankings stay private.
 
-```sql
--- Enable uploads and require an upload before assigning a new picture:
-update public.exchange_settings set uploads_enabled = true where id = true;
+See the [complete implementation and production runbook](supabase/STRANGER_PRINTER_2.md) for deployment order, changed files, camera controls, moderation, Cron, tests and limitations.
 
--- Pause uploads and allow direct printing from the entire collection:
-update public.exchange_settings set uploads_enabled = false where id = true;
+## Local setup
+
+1. Use Node 22+ and run `npm ci`.
+2. Copy `.env.example` to `.env.local` and configure an isolated Supabase project. Keep the service-role key server-only.
+3. For a fresh database, apply `supabase/schema.sql`. For an existing database, follow the ordered additive migration instructions in the runbook instead.
+4. Run `npm run dev`. Enable captures through `exchange_settings` when ready. Gallery seed/import commands are retired.
+
+## Validation
+
+```text
+npm test
+npm run lint
+npm run build
+npm run test:browser
 ```
 
-One assignment is retained per visitor cookie session. Existing assigned/completed sessions are grandfathered across switches, so changing mode never grants a second print or hides a previously assigned picture. In upload-first mode new assignments use unclaimed photos from other visitors; print-only assignments use all photos and preserve old claims. Both modes return the image by looking up the assigned photo ID.
+Unit/API/database tests use local PGlite and mocked HTTP. Browser tests use installed Microsoft Edge, synthetic media and intercepted API requests. They never contact the production database. PGlite does not simulate separate PostgreSQL connections; verify lock contention and load in staging.
 
-Reload an open page after switching modes to refresh its controls. The RPC enforces the current mode even for stale pages. Browser code calls only `/api/exchange`; `SUPABASE_SERVICE_ROLE_KEY` stays in server environment variables and must never use a `NEXT_PUBLIC_` prefix. Anonymous/authenticated database roles cannot access the settings or execute the exchange function.
+## Database operations
 
-Run `node --test tests/exchange.test.mjs` for isolated PostgreSQL migration/function tests. These cover both modes, idempotent requests, mode switches, historical data, permissions and migration reruns. PGlite runs in one backend, so it does not simulate competing PostgreSQL connections; concurrency safety relies on the unique visitor ID plus `SELECT ... FOR UPDATE` within the RPC transaction. Run a multi-connection concurrency smoke test on a staging Supabase database before production rollout.
+- [Complete 2.0 migration](supabase/migrations/20261217_stranger_printer_2.sql)
+- [Optional guarded legacy backup and deletion](supabase/operations/backup_and_delete_legacy_gallery.sql)
+- [Administrator monitoring and revealed winners](supabase/operations/monitor_competition.sql)
+- [Supabase Cron setup](supabase/operations/enable_round_cron.sql)
 
-## Setup / cutover
-1. Create a Supabase project. Run `supabase/schema.sql` in its SQL editor.
-2. Copy `.env.example` to `.env.local`; enter project URL and legacy service_role JWT (never expose it to the browser). Use Node 22+ and `npm ci`.
-3. For existing data: set MongoDB URI/DB locally. Stop old production exchange writes (maintenance/protection) before running `node --env-file=.env.local scripts/migrate.mjs`. Keep old service stopped until cutover to prevent lost writes. Run only against the new, unused target; reruns overwrite target rows. Verify source/target counts and sample states; retain MongoDB as backup. If starting from scratch instead, seed using `npm run seed -- seed-images/photo1.jpg seed-images/photo2.jpg seed-images/photo3.jpg`.
-4. Run `npm run dev` and test two isolated browser sessions, reload during printing, concurrent claims, premature completion and duplicate uploads. Do not seed or test with real production data unless authorized; use a separate test project ideally.
-5. In existing Vercel project set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY for production; link local folder to existing project with `vercel link`, deploy with `vercel --prod`. Do not switch traffic until migration and tests pass. Do not delete old MongoDB data.
-
-## Notes
-Cookie and API action contract preserved. No live waiting count is returned because the uploaded UI never displays it. Photos remain compressed inline in database, so monitor DB size and egress; object storage is a future optimization. The printed total remains hardcoded as in original. No moderation, rate limiting or human identity verification is added; these remain necessary for public traffic. Free-tier capacity is not guaranteed. No live database credentials available during implementation.
+No destructive cleanup or production deployment runs automatically. Keep the existing namespace during upgrades to preserve sessions. Camera images stay in `moments`; votes and results store references. Featured metadata and image URLs are cached separately, while personalized responses are never publicly cached.

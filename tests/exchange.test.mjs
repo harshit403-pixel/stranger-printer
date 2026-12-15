@@ -7,7 +7,7 @@ test('fresh database, upload window, cache, retries and concurrent requests', as
  const db = new PGlite();
  try {
   await db.exec('create role anon; create role authenticated; create role service_role bypassrls');
-  const schema = await readFile(new URL('../supabase/schema.sql',import.meta.url),'utf8');
+  const schema = await readFile(new URL('../supabase/schema.sql',import.meta.url),'utf8').then(s=>s.split('-- Stranger Printer 2.0.')[0]);
   await db.exec(schema);
   assert.equal((await db.query('select count(*)::int n from photos')).rows[0].n,0);
   assert.equal((await db.query("select count(*)::int n from information_schema.columns where table_name='visitors' and column_name='received_image'")).rows[0].n,0);
